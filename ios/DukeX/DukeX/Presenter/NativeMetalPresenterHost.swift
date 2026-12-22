@@ -151,32 +151,6 @@ final class NativeMetalPresenterHost {
         }
         applyPresenterViewport(nil)
 
-        let portraitSkin = session.manicSkinPortraitURL.flatMap { ManicSkin(baseURL: $0) }
-        let landscapeSkin = session.manicSkinLandscapeURL.flatMap { ManicSkin(baseURL: $0) }
-        let selectedSkin = portraitSkin ?? landscapeSkin ?? ManicSkin.bundledDefault()
-        if let manicSkinControlsView = ManicSkinTouchControlsView(
-            skin: selectedSkin,
-            portraitSkin: portraitSkin,
-            landscapeSkin: landscapeSkin
-        ) {
-            manicSkinControlsView.translatesAutoresizingMaskIntoConstraints = false
-            manicSkinControlsView.onTouchControlsModeChanged = { [weak self] _ in
-                self?.handleManicSkinViewportChange(reason: "manicskin-mode")
-            }
-            manicSkinControlsView.onGameViewportFrameChanged = { [weak self] _ in
-                self?.handleManicSkinViewportChange(reason: "manicskin-viewport")
-            }
-            rootController.view.addSubview(manicSkinControlsView)
-            manicSkinLayoutConstraints = [
-                manicSkinControlsView.leadingAnchor.constraint(equalTo: rootController.view.leadingAnchor),
-                manicSkinControlsView.trailingAnchor.constraint(equalTo: rootController.view.trailingAnchor),
-                manicSkinControlsView.topAnchor.constraint(equalTo: rootController.view.topAnchor),
-                manicSkinControlsView.bottomAnchor.constraint(equalTo: rootController.view.bottomAnchor),
-            ]
-            NSLayoutConstraint.activate(manicSkinLayoutConstraints)
-            self.manicSkinControlsView = manicSkinControlsView
-        }
-
         let exitOverlayView = GameplayExitOverlayView(
             session: session,
             onExitRequested: onExitRequested,
@@ -192,9 +166,6 @@ final class NativeMetalPresenterHost {
         ]
         NSLayoutConstraint.activate(exitOverlayLayoutConstraints)
         tapGesture.addTarget(exitOverlayView, action: #selector(GameplayExitOverlayView.show))
-        manicSkinControlsView?.onMenuRequested = { [weak exitOverlayView] in
-            exitOverlayView?.show()
-        }
 
         let attachedWindow: UIWindow
         if Self.usesEmbeddedApplicationWindowPresenter,

@@ -6,7 +6,6 @@ struct SettingsView: View {
     let runtimeState: EmulatorCoreRuntime.RunState
     let autoJITStatus: String?
     let importSystemFiles: () -> Void
-    let importSkins: () -> Void
     @State private var lilyDedicationTapCount = 0
     @State private var lastLilyDedicationTapDate: Date?
     @State private var lilyDedicationJiggleAngle = 0.0
@@ -118,37 +117,11 @@ struct SettingsView: View {
             }
             .dukeXThemedListRowBackground()
 
-            Section("Touch Controls") {
-                VStack(alignment: .leading, spacing: 4) {
-                    Label("Haptic Feedback", systemImage: "hand.tap")
-                    Text("Default Medium. Adjusts haptic feedback intensity to preference.")
-                        .font(.footnote)
-                        .foregroundStyle(.secondary)
-                }
-
-                Picker(selection: $store.touchHapticFeedbackLevel) {
-                    ForEach(TouchHapticFeedbackLevel.allCases) { level in
-                        Text(level.title).tag(level)
-                    }
-                } label: {
-                    Text("Haptic Feedback")
-                }
-                .pickerStyle(.segmented)
-                .labelsHidden()
-                .onChange(of: store.touchHapticFeedbackLevel) { level in
-                    TouchHapticFeedbackPerformer.shared.play(level: level)
-                }
-
-                NavigationLink {
-                    SkinAssignmentView(store: store)
-                } label: {
-                    SkinAssignmentSummaryRow(selectedSkinName: store.selectedSkinSummaryText,
-                                             skinCount: store.skins.count)
-                }
-
-                Button(action: importSkins) {
-                    Label("Import Skin", systemImage: "tray.and.arrow.down")
-                }
+            Section("Controller") {
+                Label("Physical controller required", systemImage: "gamecontroller")
+                Text("Connect an Xbox, PlayStation or compatible extended gamepad. Tap the game screen to open the emulator menu.")
+                    .font(.footnote)
+                    .foregroundStyle(.secondary)
             }
             .dukeXThemedListRowBackground()
 

@@ -414,10 +414,8 @@ final class EmulatorFileStore: ObservableObject {
 
     func refresh() throws {
         try prepareDirectories()
-        try installBundledSkinsIfNeeded()
         let systemFiles = try scanDirectory(biosDirectoryURL)
         let gameFiles = try scanDirectory(romsDirectoryURL)
-        let skinFiles = try scanSkinsDirectory()
         mcpx = systemFiles
             .filter { $0.url.pathExtension.caseInsensitiveCompare("bin") == .orderedSame && $0.size == 512 }
             .sorted(by: sortByName)
@@ -447,7 +445,7 @@ final class EmulatorFileStore: ObservableObject {
             .map { makeGameLibraryFile(from: $0) }
             .sorted(by: sortByName)
 
-        skins = skinFiles
+        skins = []
 
         try refreshFolderStorageUsage()
 
@@ -556,8 +554,8 @@ final class EmulatorFileStore: ObservableObject {
             shaderCacheURL: shaderCacheURL(for: selectedGame),
             xboxCameraEnabled: Self.xboxCameraPeripheralAvailable && xboxCameraPeripheralEnabled,
             xboxHeadsetMicEnabled: xboxHeadsetMicPeripheralEnabled,
-            manicSkinPortraitURL: selectedPortraitSkin?.url ?? selectedSkin?.url,
-            manicSkinLandscapeURL: selectedLandscapeSkin?.url ?? selectedSkin?.url
+            manicSkinPortraitURL: nil,
+            manicSkinLandscapeURL: nil
         )
     }
 
@@ -578,8 +576,8 @@ final class EmulatorFileStore: ObservableObject {
             shaderCacheURL: dashboardShaderCacheURL,
             xboxCameraEnabled: Self.xboxCameraPeripheralAvailable && xboxCameraPeripheralEnabled,
             xboxHeadsetMicEnabled: xboxHeadsetMicPeripheralEnabled,
-            manicSkinPortraitURL: selectedPortraitSkin?.url ?? selectedSkin?.url,
-            manicSkinLandscapeURL: selectedLandscapeSkin?.url ?? selectedSkin?.url
+            manicSkinPortraitURL: nil,
+            manicSkinLandscapeURL: nil
         )
     }
 

@@ -12,6 +12,7 @@ final class GameControllerBootstrap {
             GCController.shouldMonitorBackgroundEvents = true
         }
 
+        assignPlayers()
         logSnapshot(reason: "startup")
 
         observers.append(NotificationCenter.default.addObserver(
@@ -19,6 +20,7 @@ final class GameControllerBootstrap {
             object: nil,
             queue: .main
         ) { [weak self] notification in
+            self?.assignPlayers()
             self?.logControllerNotification("connected", notification: notification)
         })
 
@@ -27,6 +29,7 @@ final class GameControllerBootstrap {
             object: nil,
             queue: .main
         ) { [weak self] notification in
+            self?.assignPlayers(excluding: notification.object as? GCController)
             self?.logControllerNotification("disconnected", notification: notification)
         })
 
@@ -37,6 +40,26 @@ final class GameControllerBootstrap {
         for delay in [0.25, 1.0, 3.0, 8.0] {
             DispatchQueue.main.asyncAfter(deadline: .now() + delay) { [weak self] in
                 self?.logSnapshot(reason: String(format: "delayed %.2fs", delay))
+            }
+        }
+    }
+
+    // Preserve existing slots where possible. Promote a remaining pad if P1 leaves.
+    private func assignPlayers(excluding removed: GCController? = nil) {
+        var pads = GCController.controllers().filter {
+            $0 !== removed && $0.extendedGamepad != nil &&
+            !$0.productCategory.localizedCaseInsensitiveContains("virtual") &&
+            !($0.vendorName ?? "").localizedCaseInsensitiveContains("virtual")
+        }
+        let slots: [GCControllerPlayerIndex] = [.index1, .index2, .index3, .index4]
+        for slot in slots {
+            guard !pads.isEmpty else { break }
+            let index = pads.firstIndex { $0.playerIndex == slot }
+                ?? pads.firstIndex { $0.playerIndex == .indexUnset }
+                ?? 0
+            let pad = pads.remove(at: index)
+            if pad.playerIndex != slot {
+                pad.playerIndex = slot
             }
         }
     }

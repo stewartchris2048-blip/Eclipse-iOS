@@ -138,8 +138,7 @@ struct ContentView: View {
                         profileStore: profileStore,
                         runtimeState: runtime.state,
                         autoJITStatus: autoJIT.status,
-                        importSystemFiles: { importTarget = .systemFiles },
-                        importSkins: { importTarget = .skins }
+                        importSystemFiles: { importTarget = .systemFiles }
                     )
                         .navigationTitle("Eclipse")
                         .navigationBarTitleDisplayMode(.inline)

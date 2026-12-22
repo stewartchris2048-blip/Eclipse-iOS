@@ -57,7 +57,6 @@
 		G30000000000000000000001 /* ManicSkinModels.swift in Sources */ = {isa = PBXBuildFile; fileRef = G30000000000000000000011 /* ManicSkinModels.swift */; };
 		G30000000000000000000002 /* ManicSkinVirtualController.swift in Sources */ = {isa = PBXBuildFile; fileRef = G30000000000000000000012 /* ManicSkinVirtualController.swift */; };
 		G30000000000000000000003 /* ManicSkinTouchControlsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = G30000000000000000000013 /* ManicSkinTouchControlsView.swift */; };
-		G30000000000000000000004 /* Skins in Resources */ = {isa = PBXBuildFile; fileRef = G30000000000000000000014 /* Skins */; };
 		H40000000000000000000001 /* SkinSettingsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = H40000000000000000000011 /* SkinSettingsView.swift */; };
 		I50000000000000000000001 /* XBLCloudSaveService.swift in Sources */ = {isa = PBXBuildFile; fileRef = I50000000000000000000011 /* XBLCloudSaveService.swift */; };
 		I50000000000000000000002 /* FATXHDDCloudSaveStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = I50000000000000000000012 /* FATXHDDCloudSaveStore.swift */; };
@@ -556,7 +555,6 @@
 			buildActionMask = 2147483647;
 			files = (
 				A10000000000000000000005 /* Assets.xcassets in Resources */,
-				G30000000000000000000004 /* Skins in Resources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
