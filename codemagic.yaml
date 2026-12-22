@@ -1,0 +1,43 @@
+workflows:
+  eclipse-ios:
+    name: Eclipse iOS unsigned
+    instance_type: mac_mini_m2
+    max_build_duration: 45
+    environment:
+      xcode: "26.3"
+    scripts:
+      - name: Verify DukeX runtime and build Eclipse with StikJIT
+        script: |
+          set -euo pipefail
+          export RUNNER_TEMP="$(mktemp -d)"
+          root="$PWD"
+          cd "$RUNNER_TEMP"
+          test -s runtime.zip || curl -fsSL --retry 3 https://github.com/MaftyManicEMU/DukeX/releases/download/v1.0.2/DukeX.v1.0.2.ipa -o runtime.zip
+          echo '06565826bc2279e9201d6ffd883c9947e7df97c96a9421f9fba7748e6628d63b  runtime.zip' | shasum -a 256 -c -
+          unzip -q runtime.zip 'Payload/DukeX.app/Frameworks/*'
+          fw="$RUNNER_TEMP/Payload/DukeX.app/Frameworks"
+          mkdir -p "$root/build-ios-arm64/subprojects/slirp"
+          cp "$fw/libxemu-ios-core.dylib" "$root/build-ios-arm64/"
+          cp "$fw/libslirp.0.dylib" "$root/build-ios-arm64/subprojects/slirp/"
+          export MOLTENVK_FRAMEWORK="$fw/MoltenVK.framework"
+          cd "$root"
+          version="0.2.$((11 + BUILD_NUMBER))"
+          build="$BUILD_NUMBER"
+          xcodebuild -quiet -project ios/DukeX/DukeX.xcodeproj -scheme DukeX -configuration Release \
+            -destination 'generic/platform=iOS' -derivedDataPath "$RUNNER_TEMP/build" \
+            MOLTENVK_FRAMEWORK="$MOLTENVK_FRAMEWORK" MARKETING_VERSION="$version" CURRENT_PROJECT_VERSION="$build" CODE_SIGNING_ALLOWED=NO build
+          mkdir Payload
+          app=Payload/Eclipse.app
+          cp -R "$RUNNER_TEMP/build/Build/Products/Release-iphoneos/DukeX.app" "$app"
+          test "$(plutil -extract CFBundleDisplayName raw "$app/Info.plist")" = Eclipse
+          test -x "$app/DukeX"
+          for file in libxemu-ios-core.dylib libslirp.0.dylib MoltenVK.framework/MoltenVK; do
+            lipo "$app/Frameworks/$file" -verify_arch arm64
+          done
+          bash ios/EclipseJIT/build.sh "$app"
+          cp COPYING COPYING.LIB "$app/"
+          tag="v$version"
+          zip -qry "Eclipse-$tag.ipa" Payload -x '*/._*' '*/.DS_Store'
+          unzip -tq "Eclipse-$tag.ipa"
+    artifacts:
+      - Eclipse-*.ipa
