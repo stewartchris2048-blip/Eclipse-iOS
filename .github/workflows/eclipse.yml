@@ -92,14 +92,21 @@ jobs:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
-      - uses: actions/cache@v4
+      - uses: actions/cache/restore@v4
+        id: deps
         with:
           path: ~/.cache/eclipse-vcpkg
-          key: eclipse-ios-vcpkg-${{ runner.arch }}-${{ hashFiles('ios/scripts/build-eclipse-core.sh') }}
+          key: eclipse-ios-vcpkg-${{ runner.arch }}-cf-${{ github.run_id }}-${{ github.run_attempt }}
+          restore-keys: eclipse-ios-vcpkg-${{ runner.arch }}-cf-
       - name: Compile the experimental iOS renderer
         run: |
           for tool in ninja pkg-config cmake; do command -v "$tool" || brew install "$tool"; done
           bash ios/scripts/build-eclipse-core.sh
+      - uses: actions/cache/save@v4
+        if: ${{ !cancelled() && steps.deps.outputs.cache-primary-key != '' }}
+        with:
+          path: ~/.cache/eclipse-vcpkg
+          key: ${{ steps.deps.outputs.cache-primary-key }}
       - uses: actions/upload-artifact@v4
         with:
           name: Eclipse-Core

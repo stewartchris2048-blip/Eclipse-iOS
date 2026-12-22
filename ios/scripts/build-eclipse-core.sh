@@ -12,7 +12,25 @@ git -C "$VCPKG_ROOT" checkout -q --detach FETCH_HEAD
 mkdir -p "$RUNNER_TEMP/ports"
 cp -R "$VCPKG_ROOT/ports/libepoxy" "$RUNNER_TEMP/ports/"
 sed -i '' 's/OR VCPKG_TARGET_IS_OSX)/OR VCPKG_TARGET_IS_OSX OR VCPKG_TARGET_IS_IOS)/' "$RUNNER_TEMP/ports/libepoxy/portfile.cmake"
-"$VCPKG_ROOT/vcpkg" install --triplet arm64-ios --overlay-ports="$RUNNER_TEMP/ports" \
+# gettext tools can run on the host as well as link into iOS libraries.
+# Preserve each pinned triplet's platform flags and pass a single driver
+# argument through CMake, Meson and configure-based dependency builds.
+triplets="$RUNNER_TEMP/eclipse-triplets"
+mkdir -p "$triplets"
+case "$(uname -m)" in
+  arm64) host=arm64-osx ;;
+  x86_64) host=x64-osx ;;
+  *) echo "Unsupported macOS runner architecture" >&2; exit 1 ;;
+esac
+for name in arm64-ios "$host"; do
+  base="$VCPKG_ROOT/triplets/$name.cmake"
+  if [[ ! -f "$base" ]]; then base="$VCPKG_ROOT/triplets/community/$name.cmake"; fi
+  cp "$base" "$triplets/$name.cmake"
+  printf '\n%s\n' 'string(APPEND VCPKG_LINKER_FLAGS " -Wl,-framework,CoreFoundation")' \
+    'set(VCPKG_BUILD_TYPE release)' >> "$triplets/$name.cmake"
+done
+"$VCPKG_ROOT/vcpkg" install --triplet arm64-ios --host-triplet "$host" \
+  --overlay-triplets="$triplets" --overlay-ports="$RUNNER_TEMP/ports" \
   glib zlib pixman libepoxy libpcap libsamplerate sdl3 vulkan-headers libpng xxhash
 export MOLTENVK_ROOT="$VCPKG_ROOT/installed/arm64-ios"
 export XEMU_IOS_NINJA_TARGETS=libxemu-ios-core.dylib
