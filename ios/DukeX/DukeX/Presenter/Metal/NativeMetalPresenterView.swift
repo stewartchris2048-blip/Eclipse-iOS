@@ -4,7 +4,7 @@ import UIKit
 
 final class NativeMetalPresenterView: UIView {
     override class var layerClass: AnyClass {
-        CAMetalLayer.self
+        EclipseMetalLayer.self
     }
 
     var metalLayer: CAMetalLayer {
@@ -33,13 +33,23 @@ final class NativeMetalPresenterView: UIView {
     }
 
     func refreshDrawableSize() {
-        setNeedsLayout()
         layoutIfNeeded()
         updateDrawableSize()
     }
 
     func configureMetalLayer() {
         let layer = metalLayer
+        if let meter = (layer as? EclipseMetalLayer)?.meter {
+            let hud = StatsHUDView(meter: meter)
+            hud.translatesAutoresizingMaskIntoConstraints = false
+            addSubview(hud)
+            NSLayoutConstraint.activate([
+                hud.leadingAnchor.constraint(equalTo: safeAreaLayoutGuide.leadingAnchor, constant: 8),
+                hud.topAnchor.constraint(equalTo: safeAreaLayoutGuide.topAnchor, constant: 6),
+                hud.widthAnchor.constraint(equalToConstant: 168),
+                hud.heightAnchor.constraint(equalToConstant: 38)
+            ])
+        }
         layer.device = MTLCreateSystemDefaultDevice()
         layer.pixelFormat = .bgra8Unorm
         layer.framebufferOnly = false
@@ -56,8 +66,8 @@ final class NativeMetalPresenterView: UIView {
         let scale = window?.windowScene?.screen.scale ??
             window?.screen.scale ??
             max(traitCollection.displayScale, 1)
-        contentScaleFactor = scale
-        metalLayer.contentsScale = scale
+        if contentScaleFactor != scale { contentScaleFactor = scale }
+        if metalLayer.contentsScale != scale { metalLayer.contentsScale = scale }
 
         let width = max(1.0, bounds.width * scale)
         let height = max(1.0, bounds.height * scale)

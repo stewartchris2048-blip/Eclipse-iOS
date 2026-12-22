@@ -1,6 +1,7 @@
 import SwiftUI
 
 struct SettingsView: View {
+    @AppStorage("EclipseFrameMeter") private var frameMeter = true
     @ObservedObject var store: EmulatorFileStore
     @ObservedObject var profileStore: InsigniaProfileStore
     let runtimeState: EmulatorCoreRuntime.RunState
@@ -45,6 +46,11 @@ struct SettingsView: View {
             .dukeXThemedListRowBackground()
 
             Section("Display") {
+                Toggle("FPS, average and lows", isOn: $frameMeter)
+                Text("Last 3,000 frame intervals. Lows appear after 100 and 1,000 intervals. Changes apply next launch.")
+                    .font(.footnote)
+                    .foregroundStyle(.secondary)
+
                 Toggle(isOn: $store.metalHUDEnabled) {
                     Label("Metal HUD", systemImage: "gauge.with.dots.needle.67percent")
                 }

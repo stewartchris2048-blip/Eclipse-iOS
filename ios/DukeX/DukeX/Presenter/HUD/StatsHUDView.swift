@@ -1,146 +1,107 @@
 import UIKit
+import Metal
 
-final class StatsHUDView: UIVisualEffectView {
-    private let fpsLabel = UILabel()
-    private let systemLabel = UILabel()
-    private let geometryLabel = UILabel()
-    private let detailLabel = UILabel()
-    private var displayLink: CADisplayLink?
-    private var lastRefreshTimestamp: CFTimeInterval = 0
+// One sampler per presenter. Metal callbacks may arrive off the main thread.
+final class EclipseFrameTimes: @unchecked Sendable {
+    private let lock = NSLock()
+    private var intervals = [Double](repeating: 0, count: 3000)
+    private var count = 0
+    private var cursor = 0
+    private var last = 0.0
+    private var cutoff = 0.0
 
-    init() {
-        super.init(effect: UIBlurEffect(style: .systemUltraThinMaterialDark))
-        layer.cornerRadius = 12
-        layer.cornerCurve = .continuous
-        layer.masksToBounds = true
+    func reset() {
+        lock.lock()
+        defer { lock.unlock() }
+        cutoff = CACurrentMediaTime()
+        last = 0
+        cursor = 0
+        count = 0
+    }
+
+    func record(_ time: Double) {
+        lock.lock()
+        defer { lock.unlock() }
+        guard time.isFinite, time > cutoff, time > last else { return }
+        defer { last = time }
+        guard last > 0 else { return }
+        intervals[cursor] = time - last
+        cursor = (cursor + 1) % intervals.count
+        count = min(count + 1, intervals.count)
+    }
+
+    func readout() -> String {
+        lock.lock()
+        let samples = Array(intervals.prefix(count))
+        let end = last
+        let next = cursor
+        lock.unlock()
+        let sorted = samples.sorted(by: >)
+        func rate(_ n: Int) -> String {
+            guard n > 0 else { return "--" }
+            return String(format: "%.1f", Double(n) / sorted.prefix(n).reduce(0, +))
+        }
+        var elapsed = 0.0
+        var recent = 0
+        while recent < samples.count && elapsed < 1 {
+            elapsed += samples[(next + samples.count - 1 - recent) % samples.count]
+            recent += 1
+        }
+        let fps = samples.isEmpty ? "--" : CACurrentMediaTime() - end >= 1 ? "0.0" : String(format: "%.1f", Double(recent) / max(0.001, elapsed))
+        return "FPS \(fps)   AVG \(rate(samples.count))\n1% \(rate(samples.count / 100))   0.1% \(rate(samples.count / 1000))"
+    }
+}
+
+final class EclipseMetalLayer: CAMetalLayer {
+    let meter: EclipseFrameTimes? = (UserDefaults.standard.object(forKey: "EclipseFrameMeter") as? Bool ?? true) ? EclipseFrameTimes() : nil
+
+    override func nextDrawable() -> CAMetalDrawable? {
+        let drawable = super.nextDrawable()
+        if let meter {
+            drawable?.addPresentedHandler { frame in
+                meter.record(frame.presentedTime)
+            }
+        }
+        return drawable
+    }
+}
+
+final class StatsHUDView: UILabel {
+    private let meter: EclipseFrameTimes
+    private var timer: Timer?
+
+    init(meter: EclipseFrameTimes) {
+        self.meter = meter
+        super.init(frame: .zero)
+        numberOfLines = 2
+        textAlignment = .center
+        textColor = .white
+        font = .monospacedSystemFont(ofSize: 11, weight: .semibold)
+        backgroundColor = UIColor.black.withAlphaComponent(0.65)
+        layer.cornerRadius = 6
+        clipsToBounds = true
         isUserInteractionEnabled = false
-
-        let stack = UIStackView(arrangedSubviews: [fpsLabel, systemLabel, geometryLabel, detailLabel])
-        stack.axis = .vertical
-        stack.spacing = 3
-        stack.translatesAutoresizingMaskIntoConstraints = false
-        contentView.addSubview(stack)
-
-        NSLayoutConstraint.activate([
-            stack.leadingAnchor.constraint(equalTo: contentView.leadingAnchor, constant: 10),
-            stack.trailingAnchor.constraint(equalTo: contentView.trailingAnchor, constant: -10),
-            stack.topAnchor.constraint(equalTo: contentView.topAnchor, constant: 8),
-            stack.bottomAnchor.constraint(equalTo: contentView.bottomAnchor, constant: -8),
-        ])
-
-        configure(label: fpsLabel, size: 13, weight: .semibold, color: .white)
-        configure(label: systemLabel, size: 11, weight: .medium, color: UIColor.white.withAlphaComponent(0.86))
-        configure(label: geometryLabel, size: 10, weight: .regular, color: UIColor.white.withAlphaComponent(0.72))
-        configure(label: detailLabel, size: 10, weight: .regular, color: UIColor.white.withAlphaComponent(0.62))
-        updateContent()
+        NotificationCenter.default.addObserver(self, selector: #selector(resetMeter),
+            name: UIApplication.didBecomeActiveNotification, object: nil)
     }
 
-    required init?(coder: NSCoder) {
-        fatalError("init(coder:) has not been implemented")
-    }
+    required init?(coder: NSCoder) { fatalError() }
+
+    @objc private func resetMeter() { meter.reset() }
 
     override func didMoveToWindow() {
         super.didMoveToWindow()
-        if window == nil {
-            stop()
-        } else {
-            start()
+        timer?.invalidate()
+        timer = nil
+        guard window != nil else { return }
+        meter.reset()
+        text = meter.readout()
+        let tick = Timer(timeInterval: 0.5, repeats: true) { [weak self] timer in
+            guard let self else { timer.invalidate(); return }
+            self.text = self.meter.readout()
         }
-    }
-
-    private func configure(label: UILabel, size: CGFloat, weight: UIFont.Weight, color: UIColor) {
-        label.font = UIFont.monospacedSystemFont(ofSize: size, weight: weight)
-        label.textColor = color
-        label.numberOfLines = 1
-        label.setContentCompressionResistancePriority(.required, for: .horizontal)
-    }
-
-    private func start() {
-        guard displayLink == nil else {
-            return
-        }
-
-        let displayLink = CADisplayLink(target: self, selector: #selector(refresh(_:)))
-        displayLink.preferredFrameRateRange = CAFrameRateRange(minimum: 10, maximum: 30, preferred: 10)
-        displayLink.add(to: .main, forMode: .common)
-        self.displayLink = displayLink
-    }
-
-    private func stop() {
-        displayLink?.invalidate()
-        displayLink = nil
-    }
-
-    @objc private func refresh(_ displayLink: CADisplayLink) {
-        guard displayLink.timestamp - lastRefreshTimestamp >= 0.5 else {
-            return
-        }
-
-        lastRefreshTimestamp = displayLink.timestamp
-        updateContent()
-    }
-
-    private func updateContent() {
-        let resources = AppResourceMonitor.shared.sample()
-        let displayStats = XemuDisplayStatsBridge.shared.sample()
-
-        if let displayStats {
-            fpsLabel.text = String(
-                format: "FPS %.1f  NV2A %u  %d ms",
-                displayStats.presenterFPS,
-                displayStats.nv2aFPS,
-                displayStats.mspf
-            )
-            geometryLabel.text = String(
-                format: "geom %d  ram/idx/inl %d/%d/%d",
-                displayStats.geometryUpdates,
-                displayStats.geometryRAMUpdates,
-                displayStats.geometryIndexUpdates,
-                displayStats.geometryInlineUpdates
-            )
-            detailLabel.text = String(
-                format: "miss %llu  surf dl/up/to %d/%d/%d  pipe/shd/tex %d/%d/%d",
-                displayStats.presentMissedFrames,
-                displayStats.surfaceDownloads,
-                displayStats.surfaceUploads,
-                displayStats.surfaceToTexture,
-                displayStats.pipelineGenerations,
-                displayStats.shaderGenerations,
-                displayStats.textureUploads
-            )
-        } else {
-            fpsLabel.text = "FPS --  NV2A --"
-            geometryLabel.text = "geom --"
-            detailLabel.text = "waiting for renderer"
-        }
-
-        systemLabel.text = String(
-            format: "CPU %.0f%%  RAM %@  %@",
-            resources.cpuPercent,
-            Self.memoryFormatter.string(fromByteCount: Int64(resources.residentMemoryBytes)),
-            Self.thermalLabel(resources.thermalState)
-        )
-    }
-
-    private static let memoryFormatter: ByteCountFormatter = {
-        let formatter = ByteCountFormatter()
-        formatter.allowedUnits = [.useMB, .useGB]
-        formatter.countStyle = .memory
-        return formatter
-    }()
-
-    private static func thermalLabel(_ state: ProcessInfo.ThermalState) -> String {
-        switch state {
-        case .nominal:
-            return "Thermal nominal"
-        case .fair:
-            return "Thermal fair"
-        case .serious:
-            return "Thermal serious"
-        case .critical:
-            return "Thermal critical"
-        @unknown default:
-            return "Thermal unknown"
-        }
+        tick.tolerance = 0.05
+        RunLoop.main.add(tick, forMode: .common)
+        timer = tick
     }
 }

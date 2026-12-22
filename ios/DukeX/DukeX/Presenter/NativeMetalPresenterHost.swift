@@ -46,6 +46,7 @@ final class NativeMetalPresenterHost {
     private var manicSkinLayoutConstraints: [NSLayoutConstraint] = []
     private var exitOverlayLayoutConstraints: [NSLayoutConstraint] = []
     private var activePresenterViewportFrame: CGRect?
+    private var lastGeometryCheck: CFTimeInterval = 0
     private var geometryDisplayLink: CADisplayLink?
     private var lastLoggedGeometry: CGSize = .zero
     private var isSyncingGeometry = false
@@ -746,6 +747,10 @@ final class NativeMetalPresenterHost {
     }
 
     @objc private func handleGeometryDisplayLink(_ displayLink: CADisplayLink) {
+        // UIKit handles size changes immediately. Keep a slower recovery check
+        // for SDL window changes that do not trigger UIKit layout callbacks.
+        guard displayLink.timestamp - lastGeometryCheck >= 1 else { return }
+        lastGeometryCheck = displayLink.timestamp
         NativeMetalDiagnostics.logHeartbeat(host: self)
         syncPresenterGeometry(reason: "display-link")
     }
@@ -1572,7 +1577,6 @@ final class NativeMetalPresenterHost {
             forceRebuild: shouldRefreshManicSkinLayout
         )
         refreshPresenterViewportForManicSkin(reason: reason)
-        rootController?.view.setNeedsLayout()
         rootController?.view.layoutIfNeeded()
         presenterView.refreshDrawableSize()
         exitOverlayView?.refreshLayoutForGeometryChange()
