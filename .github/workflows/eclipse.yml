@@ -8,21 +8,33 @@ permissions:
 jobs:
   ipa:
     runs-on: macos-26-intel
+    outputs:
+      tag: ${{ steps.package.outputs.tag }}
     timeout-minutes: 45
     permissions:
       contents: write
     if: github.ref == 'refs/heads/master'
-    env:
-      GH_TOKEN: ${{ github.token }}
     steps:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
+          fetch-depth: 1
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            /ios/DukeX/
+            /ios/EclipseJIT/
+            /ios/scripts/
+            /COPYING
+            /COPYING.LIB
+      - uses: actions/cache@v4
+        with:
+          path: ${{ runner.temp }}/runtime.zip
+          key: dukex-ios-1.0.2-06565826bc2279e9
       - name: Verify upstream runtime
         run: |
           set -euo pipefail
           cd "$RUNNER_TEMP"
-          curl -fsSL --retry 3 https://github.com/MaftyManicEMU/DukeX/releases/download/v1.0.2/DukeX.v1.0.2.ipa -o runtime.zip
+          test -s runtime.zip || curl -fsSL --retry 3 https://github.com/MaftyManicEMU/DukeX/releases/download/v1.0.2/DukeX.v1.0.2.ipa -o runtime.zip
           echo '06565826bc2279e9201d6ffd883c9947e7df97c96a9421f9fba7748e6628d63b  runtime.zip' | shasum -a 256 -c -
           unzip -q runtime.zip 'Payload/DukeX.app/Frameworks/*'
           fw="$RUNNER_TEMP/Payload/DukeX.app/Frameworks"
@@ -31,6 +43,7 @@ jobs:
           cp "$fw/libslirp.0.dylib" "$GITHUB_WORKSPACE/build-ios-arm64/subprojects/slirp/"
           echo "MOLTENVK_FRAMEWORK=$fw/MoltenVK.framework" >> "$GITHUB_ENV"
       - name: Compile Eclipse and verify unsigned IPA
+        id: package
         run: |
           set -euo pipefail
           version="0.2.$((GITHUB_RUN_NUMBER - 1))"
@@ -52,16 +65,21 @@ jobs:
           if [ "$GITHUB_RUN_ATTEMPT" -gt 1 ]; then tag="$tag-r$GITHUB_RUN_ATTEMPT"; fi
           zip -qry "Eclipse-$tag.ipa" Payload -x '*/._*' '*/.DS_Store'
           unzip -tq "Eclipse-$tag.ipa"
+          echo "tag=$tag" >> "$GITHUB_OUTPUT"
           echo "TAG=$tag" >> "$GITHUB_ENV"
+      - name: Publish unsigned IPA
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          gh release create "$TAG" "Eclipse-$TAG.ipa" --target "$GITHUB_SHA" --title "Eclipse $TAG" \
+            --notes "Unsigned iOS build. Based on DukeX v1.0.2 and xemu. Uses the upstream core with direct Metal submission. Built-in StikJIT is optional. Keep the signed EclipseJIT extension and get-task-allow. The experimental SourceCore IPA is attached separately if its build succeeds. No Xbox system files or games included. Source at this tag. Untested on device."
       - uses: actions/upload-artifact@v4
         with:
           name: Eclipse-${{ env.TAG }}
           path: Eclipse-*.ipa
+          compression-level: 0
           if-no-files-found: error
-      - name: Publish unsigned IPA
-        run: |
-          gh release create "$TAG" "Eclipse-$TAG.ipa" --target "$GITHUB_SHA" --title "Eclipse $TAG" \
-            --notes "Unsigned iOS build. Based on DukeX v1.0.2 and xemu. Uses the upstream core with direct Metal submission. Built-in StikJIT is optional. Keep the signed EclipseJIT extension and get-task-allow. The experimental source core is a separate Actions artifact. No Xbox system files or games included. Source at this tag. Untested on device."
 
   source-core:
     if: github.ref == 'refs/heads/master'
@@ -94,7 +112,7 @@ jobs:
     runs-on: macos-26
     permissions:
       actions: read
-      contents: read
+      contents: write
     steps:
       - uses: actions/download-artifact@v4
         with:
@@ -127,3 +145,11 @@ jobs:
         with:
           name: Eclipse-SourceCore
           path: Eclipse-SourceCore.ipa
+      - name: Attach verified experimental IPA to the same release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          TAG: ${{ needs.ipa.outputs.tag }}
+        run: |
+          set -euo pipefail
+          gh release upload "$TAG" "Eclipse-SourceCore.ipa"
