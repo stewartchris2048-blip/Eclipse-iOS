@@ -220,3 +220,151 @@ final class StikDebugAutoJITCoordinator: ObservableObject {
         return components.url
     }
 }
+
+@MainActor
+final class EclipseJIT: ObservableObject {
+    static let shared = EclipseJIT()
+    static var supported: Bool {
+        if #available(iOS 17.4, *) { return getenv("LC_HOME_PATH") == nil }
+        return false
+    }
+    @Published var enabled = UserDefaults.standard.bool(forKey: "EclipseBuiltIn") {
+        didSet { UserDefaults.standard.set(enabled, forKey: "EclipseBuiltIn") }
+    }
+    @Published private(set) var busy = false
+    @Published var status = "Import a pairing file once to start JIT at app launch."
+    private var token = UUID()
+    private var pending: (() -> Void)?
+    private var awaitingAttach = false
+    private var attached = false
+    private var finished = false
+    private var primed = false
+    private var attemptedStartup = false
+    private var errorHandler: ((String) -> Void)?
+
+    private var file: URL {
+        FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
+            .appendingPathComponent("StikJIT/pairingFile.plist")
+    }
+    var paired: Bool { FileManager.default.fileExists(atPath: file.path) }
+
+    func importFile(_ url: URL) throws {
+        let access = url.startAccessingSecurityScopedResource()
+        defer { if access { url.stopAccessingSecurityScopedResource() } }
+        let size = try url.resourceValues(forKeys: [.fileSizeKey]).fileSize ?? 0
+        guard size > 0, size <= 1048576 else { throw CocoaError(.fileReadCorruptFile) }
+        let data = try Data(contentsOf: url)
+        guard let values = try PropertyListSerialization.propertyList(from: data, format: nil) as? [String: Any],
+              values["HostID"] != nil, values["HostPrivateKey"] != nil else {
+            throw NSError(domain: "Eclipse", code: 1, userInfo: [
+                NSLocalizedDescriptionKey: "Choose the pairing plist for this iPhone."])
+        }
+        var directory = file.deletingLastPathComponent()
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        var flags = URLResourceValues()
+        flags.isExcludedFromBackup = true
+        try directory.setResourceValues(flags)
+        try data.write(to: file, options: [.atomic, .completeFileProtection])
+        enabled = true
+        status = "Pairing file saved on this device."
+    }
+
+    func startup(_ runtime: EmulatorCoreRuntime) {
+        guard enabled, paired, !attemptedStartup, !busy, runtime.state.canLaunch else { return }
+        attemptedStartup = true
+        begin(runtime)
+    }
+
+    func launch(_ runtime: EmulatorCoreRuntime, failure: @escaping (String) -> Void,
+                ready: @escaping () -> Void) {
+        guard pending == nil else { failure("A game is already waiting for JIT."); return }
+        if (finished && !UniversalJITSupport.requiresUniversalJS) || (attached && EclipseAttached()) { ready(); return }
+        if busy && attached { failure("The helper disconnected. Cancel and retry in Settings."); return }
+        guard !busy || awaitingAttach else { failure("Wait for helper preparation to finish."); return }
+        pending = ready
+        errorHandler = failure
+        if !busy { begin(runtime) }
+    }
+
+    private func fail(_ message: String) {
+        status = message
+        awaitingAttach = false
+        attached = false
+        busy = false
+        pending = nil
+        let report = errorHandler
+        errorHandler = nil
+        report?(message)
+    }
+
+    private func releaseLaunch() {
+        let ready = pending
+        pending = nil
+        errorHandler = nil
+        ready?()
+    }
+
+    func begin(_ runtime: EmulatorCoreRuntime, operation: String = "enable") {
+        guard !busy, runtime.state.canLaunch else { return }
+        guard Self.supported else { fail("Requires iOS 17.4+ and a standalone installation."); return }
+        guard EclipseCanDebug() else { fail("Sign Eclipse with get-task-allow enabled."); return }
+        guard !EclipseAttached() else { fail("Another debugger is already attached."); return }
+        let data: Data
+        do {
+            if operation == "reset" { data = Data() } else { data = try Data(contentsOf: file) }
+            if operation == "enable" && !primed {
+                try runtime.prepareBeforeAutoJIT()
+                primed = true
+            }
+        } catch { fail(error.localizedDescription); return }
+
+        attached = false
+        finished = false
+        busy = true
+        awaitingAttach = operation == "enable"
+        status = operation == "reset" ? "Clearing cached developer image…" : "Preparing StikJIT…"
+        let id = UUID()
+        token = id
+        EclipseRunHelper(data, operation) { [weak self] message in
+            Task { @MainActor in
+                guard let self, self.token == id else { return }
+                self.busy = false
+                self.awaitingAttach = false
+                if let message { self.fail(message); return }
+                if operation != "enable" {
+                    self.status = operation == "reset" ? "Image cache cleared." : "Device prepared."
+                    return
+                }
+                if UniversalJITSupport.requiresUniversalJS && self.pending != nil && !self.attached {
+                    self.fail("Universal.js exited before the core requested JIT. Retry from Settings.")
+                    return
+                }
+                self.finished = true
+                self.status = "StikJIT completed."
+                self.releaseLaunch()
+            }
+        }
+        // Universal.js returns only after the core requests its executable region.
+        // Let the core perform that handshake while the helper is still running.
+        Task { @MainActor in
+            for _ in 0..<1200 {
+                try? await Task.sleep(nanoseconds: 250_000_000)
+                guard token == id, busy else { return }
+                if awaitingAttach && EclipseAttached() {
+                    attached = true
+                    status = "Debugger attached. Waiting for the core’s JIT request."
+                    releaseLaunch()
+                    return
+                }
+            }
+            cancel()
+            status = "StikJIT timed out. Check LocalDevVPN and pairing."
+        }
+    }
+
+    func cancel() {
+        token = UUID()
+        EclipseCancelHelper()
+        fail("JIT request cancelled.")
+    }
+}

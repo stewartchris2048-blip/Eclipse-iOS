@@ -32,8 +32,9 @@ final class XemuDisplayStatsBridge {
         }
 
         let coreURL = frameworksURL.appendingPathComponent("libxemu-ios-core.dylib")
-        guard let handle = dlopen(coreURL.path, RTLD_NOW | RTLD_LOCAL),
-              let symbol = dlsym(handle, "xemu_ios_copy_display_stats") else {
+        guard let handle = dlopen(coreURL.path, RTLD_NOW | RTLD_LOCAL) else { return }
+        guard let symbol = dlsym(handle, "xemu_ios_copy_display_stats") else {
+            dlclose(handle)
             return
         }
 

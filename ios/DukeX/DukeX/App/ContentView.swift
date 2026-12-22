@@ -138,6 +138,7 @@ struct ContentView: View {
                         profileStore: profileStore,
                         runtimeState: runtime.state,
                         autoJITStatus: autoJIT.status,
+                        jitRuntime: runtime,
                         importSystemFiles: { importTarget = .systemFiles }
                     )
                         .navigationTitle("Eclipse")
@@ -260,6 +261,10 @@ struct ContentView: View {
             }
             .onAppear {
                 lastObservedRuntimeState = runtime.state
+                if !autoJIT.hasPendingLaunch && store.autoJITBeforeLaunchEnabled &&
+                    UniversalJITSupport.requiresJITHandoff(for: store.universalJITEnabled) {
+                    EclipseJIT.shared.startup(runtime)
+                }
                 refreshControllerStatus()
                 if !environmentRequestsAutoLaunch {
                     resumePendingAutoJITLaunchIfNeeded()
@@ -769,6 +774,15 @@ struct ContentView: View {
             return
         }
 
+        if EclipseJIT.shared.enabled {
+            EclipseJIT.shared.launch(runtime, failure: { reason in
+                store.message = UserMessage(title: "Built-in StikJIT", detail: reason)
+            }, ready: {
+                guard runtime.state.canLaunch else { return }
+                launchRuntime(plan, target: target)
+            })
+            return
+        }
         try runtime.prepareBeforeAutoJIT()
         autoJIT.requestJIT(for: target, scriptName: plan.jitMode.stikDebugScriptName) { message in
             store.message = message

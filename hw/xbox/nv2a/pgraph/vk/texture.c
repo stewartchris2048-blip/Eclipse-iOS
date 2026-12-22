@@ -1338,6 +1338,13 @@ static void create_texture(PGRAPHState *pg, int texture_idx)
 
     uint64_t content_hash = 0;
     if (!surface_to_texture && possibly_dirty) {
+#ifdef CONFIG_IOS
+        // Consume the cached invalidation before reading. A write during upload
+        // can still set a new page dirty bit or re-mark this binding.
+        if (binding_found) {
+            snode->possibly_dirty = false;
+        }
+#endif
         content_hash = fast_hash(texture_data, texture_length);
         if (is_indexed) {
             content_hash ^= fast_hash(palette_data, texture_palette_data_size);

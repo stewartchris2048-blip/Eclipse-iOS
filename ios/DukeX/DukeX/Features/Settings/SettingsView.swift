@@ -1,11 +1,17 @@
 import SwiftUI
+import UniformTypeIdentifiers
 
 struct SettingsView: View {
+    @AppStorage("EclipseFrameDetails") private var showDetails = false
     @AppStorage("EclipseFrameMeter") private var frameMeter = true
     @ObservedObject var store: EmulatorFileStore
     @ObservedObject var profileStore: InsigniaProfileStore
     let runtimeState: EmulatorCoreRuntime.RunState
     let autoJITStatus: String?
+    let jitRuntime: EmulatorCoreRuntime
+    @ObservedObject var jit = EclipseJIT.shared
+    @State private var pickingPair = false
+    @AppStorage("EclipseQueuedMetal") private var queuedMetal = false
     let importSystemFiles: () -> Void
     @State private var lilyDedicationTapCount = 0
     @State private var lastLilyDedicationTapDate: Date?
@@ -19,18 +25,47 @@ struct SettingsView: View {
                 Toggle(isOn: $store.universalJITEnabled) {
                     Label("Universal.js JIT", systemImage: "bolt.horizontal.circle")
                 }
+                .disabled(jit.busy)
 
                 Text("Required on iOS 26 or later. iOS 16 through 18 use W^X reprotection after JIT is enabled.")
                     .font(.footnote)
                     .foregroundStyle(.secondary)
 
                 Toggle(isOn: $store.autoJITBeforeLaunchEnabled) {
-                    Label("Auto-enable via StikDebug", systemImage: "arrow.triangle.2.circlepath")
+                    Label("Automatic JIT", systemImage: "arrow.triangle.2.circlepath")
                 }
+                .disabled(jit.busy)
 
-                Text("Automatically enables the active JIT path before launching a game.")
-                    .font(.footnote)
-                    .foregroundStyle(.secondary)
+                if store.autoJITBeforeLaunchEnabled {
+                    Picker("JIT method", selection: $jit.enabled) {
+                        Text("StikDebug").tag(false)
+                        Text("Built-in StikJIT").tag(true).disabled(!EclipseJIT.supported)
+                    }
+                    .disabled(jit.busy || runtimeState.isRunning)
+                    if jit.enabled {
+                        Text("Starts when Eclipse opens. Requires iOS 17.4+, Developer Mode, get-task-allow, LocalDevVPN and the signed helper. Use Wi-Fi and allow local network access. Keep Universal.js on for iOS 26+.")
+                            .font(.footnote)
+                        Text(jit.status).font(.footnote).foregroundStyle(.secondary)
+                        if jit.busy {
+                            Button("Cancel JIT request", role: .cancel) { jit.cancel() }
+                                .disabled(runtimeState.isRunning)
+                        } else {
+                            Button(jit.paired ? "Replace pairing file" : "Import pairing file") {
+                                pickingPair = true
+                            }
+                            .fileImporter(isPresented: $pickingPair, allowedContentTypes: [.data]) { result in
+                                do {
+                                    try jit.importFile(result.get())
+                                    jit.begin(jitRuntime)
+                                } catch { jit.status = error.localizedDescription }
+                            }
+                            Button("Start JIT now") { jit.begin(jitRuntime) }.disabled(!jit.paired)
+                            Button("Prepare device") { jit.begin(jitRuntime, operation: "prepare") }
+                                .disabled(!jit.paired)
+                            Button("Reset developer image cache") { jit.begin(jitRuntime, operation: "reset") }
+                        }
+                    }
+                }
 
                 Toggle(isOn: $store.autoLaunchDashboardOnOpenEnabled) {
                     Label("Auto Launch Dashboard", systemImage: "rectangle.grid.1x2.fill")
@@ -41,12 +76,16 @@ struct SettingsView: View {
                     .foregroundStyle(.secondary)
 
                 CoreStatusRow(state: runtimeState)
-                AutoJITStatusRow(status: autoJITStatus)
+                if !jit.enabled { AutoJITStatusRow(status: autoJITStatus) }
             }
             .dukeXThemedListRowBackground()
 
             Section("Display") {
+                Toggle("Queue Metal submissions", isOn: $queuedMetal)
+                Text("Off uses direct submissions. Turn on to compare the original mode. Restart Eclipse after changing this.")
+                    .font(.footnote).foregroundStyle(.secondary)
                 Toggle("FPS, average and lows", isOn: $frameMeter)
+                Toggle("CPU, memory and renderer counters", isOn: $showDetails).disabled(!frameMeter)
                 Text("Last 3,000 frame intervals. Lows appear after 100 and 1,000 intervals. Changes apply next launch.")
                     .font(.footnote)
                     .foregroundStyle(.secondary)

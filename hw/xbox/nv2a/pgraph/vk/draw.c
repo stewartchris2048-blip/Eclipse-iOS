@@ -1382,7 +1382,11 @@ static void sync_staging_buffer(PGRAPHState *pg, VkCommandBuffer cmd,
         break;
     case BUFFER_UNIFORM:
         dst_access_mask = VK_ACCESS_UNIFORM_READ_BIT;
+#ifdef CONFIG_IOS
+        dst_stage_mask = VK_PIPELINE_STAGE_ALL_GRAPHICS_BIT;
+#else
         dst_stage_mask = VK_PIPELINE_STAGE_VERTEX_SHADER_BIT;
+#endif
         break;
     default:
         assert(0);
@@ -1506,6 +1510,17 @@ void pgraph_vk_finish(PGRAPHState *pg, FinishReason finish_reason)
         VK_CHECK(vkEndCommandBuffer(r->aux_command_buffer));
         r->in_aux_command_buffer = false;
 
+#ifdef CONFIG_IOS
+        // Both buffers run on this queue. sync_staging_buffer and
+        // flush_memory_buffer record the producer-to-consumer barriers.
+        // One batch lets MoltenVK encode the pair into one Metal buffer.
+        VkCommandBuffer batch[] = { r->aux_command_buffer, r->command_buffer };
+        VkSubmitInfo submit_infos[] = {{
+            .sType = VK_STRUCTURE_TYPE_SUBMIT_INFO,
+            .commandBufferCount = ARRAY_SIZE(batch),
+            .pCommandBuffers = batch,
+        }};
+#else
         VkPipelineStageFlags wait_stage = VK_PIPELINE_STAGE_ALL_COMMANDS_BIT;
         VkSubmitInfo submit_infos[] = {
             {
@@ -1525,6 +1540,7 @@ void pgraph_vk_finish(PGRAPHState *pg, FinishReason finish_reason)
                 .pWaitDstStageMask = &wait_stage,
             }
         };
+#endif
         nv2a_profile_inc_counter(NV2A_PROF_QUEUE_SUBMIT);
         uint32_t next_submit_count = r->submit_count + 1;
 #ifdef CONFIG_IOS

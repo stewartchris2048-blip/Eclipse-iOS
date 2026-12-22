@@ -69,11 +69,36 @@ final class EclipseMetalLayer: CAMetalLayer {
 final class StatsHUDView: UILabel {
     private let meter: EclipseFrameTimes
     private var timer: Timer?
+    let detailed = UserDefaults.standard.bool(forKey: "EclipseFrameDetails")
+    private var nextSample = 0.0
+    private var details = ""
+
+    private func refresh() {
+        let now = CACurrentMediaTime()
+        if detailed && now >= nextSample {
+            nextSample = now + 2
+            let resources = AppResourceMonitor.shared.sample()
+            let heat: String
+            switch resources.thermalState {
+            case .nominal: heat = "Nominal"
+            case .fair: heat = "Fair"
+            case .serious: heat = "Serious"
+            case .critical: heat = "Critical"
+            @unknown default: heat = "?"
+            }
+            details = String(format: "\nCPU %.0f%%  %lluMB  %@", resources.cpuPercent,
+                             resources.residentMemoryBytes / 1048576, heat)
+            if let stats = XemuDisplayStatsBridge.shared.sample() {
+                details += "\nSubmit \(stats.queueSubmits)+\(stats.auxSubmits)  DL \(stats.surfaceDownloads)  Tex \(stats.textureUploads)"
+            }
+        }
+        text = meter.readout() + details
+    }
 
     init(meter: EclipseFrameTimes) {
         self.meter = meter
         super.init(frame: .zero)
-        numberOfLines = 2
+        numberOfLines = detailed ? 4 : 2
         textAlignment = .center
         textColor = .white
         font = .monospacedSystemFont(ofSize: 11, weight: .semibold)
@@ -95,10 +120,10 @@ final class StatsHUDView: UILabel {
         timer = nil
         guard window != nil else { return }
         meter.reset()
-        text = meter.readout()
+        refresh()
         let tick = Timer(timeInterval: 0.5, repeats: true) { [weak self] timer in
             guard let self else { timer.invalidate(); return }
-            self.text = self.meter.readout()
+            self.refresh()
         }
         tick.tolerance = 0.05
         RunLoop.main.add(tick, forMode: .common)

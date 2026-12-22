@@ -8,7 +8,7 @@ permissions:
 jobs:
   ipa:
     runs-on: macos-26-intel
-    timeout-minutes: 35
+    timeout-minutes: 45
     permissions:
       contents: write
     if: github.ref == 'refs/heads/master'
@@ -33,7 +33,7 @@ jobs:
       - name: Compile Eclipse and verify unsigned IPA
         run: |
           set -euo pipefail
-          version="0.1.$((GITHUB_RUN_NUMBER - 1))"
+          version="0.2.$((GITHUB_RUN_NUMBER - 1))"
           build="$GITHUB_RUN_NUMBER.$GITHUB_RUN_ATTEMPT"
           xcodebuild -quiet -project ios/DukeX/DukeX.xcodeproj -scheme DukeX -configuration Release \
             -destination 'generic/platform=iOS' -derivedDataPath "$RUNNER_TEMP/build" \
@@ -46,6 +46,7 @@ jobs:
           for file in libxemu-ios-core.dylib libslirp.0.dylib MoltenVK.framework/MoltenVK; do
             lipo "$app/Frameworks/$file" -verify_arch arm64
           done
+          bash ios/EclipseJIT/build.sh "$app"
           cp COPYING COPYING.LIB "$app/"
           tag="v$version"
           if [ "$GITHUB_RUN_ATTEMPT" -gt 1 ]; then tag="$tag-r$GITHUB_RUN_ATTEMPT"; fi
@@ -60,4 +61,69 @@ jobs:
       - name: Publish unsigned IPA
         run: |
           gh release create "$TAG" "Eclipse-$TAG.ipa" --target "$GITHUB_SHA" --title "Eclipse $TAG" \
-            --notes "Unsigned iOS build. Based on DukeX v1.0.2 and xemu. Includes the upstream runtime and an optimized diagnostics path. No Xbox system files or games included. Source at this tag. Untested on device."
+            --notes "Unsigned iOS build. Based on DukeX v1.0.2 and xemu. Uses the upstream core with direct Metal submission. Built-in StikJIT is optional. Keep the signed EclipseJIT extension and get-task-allow. The experimental source core is a separate Actions artifact. No Xbox system files or games included. Source at this tag. Untested on device."
+
+  source-core:
+    if: github.ref == 'refs/heads/master'
+    runs-on: macos-26
+    timeout-minutes: 110
+    permissions:
+      contents: read
+      actions: read
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/cache@v4
+        with:
+          path: ~/.cache/eclipse-vcpkg
+          key: eclipse-ios-vcpkg-${{ runner.arch }}-${{ hashFiles('ios/scripts/build-eclipse-core.sh') }}
+      - name: Compile the experimental iOS renderer
+        run: |
+          for tool in ninja pkg-config cmake; do command -v "$tool" || brew install "$tool"; done
+          bash ios/scripts/build-eclipse-core.sh
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Eclipse-Core
+          path: |
+            build-ios-arm64/libxemu-ios-core.dylib
+            build-ios-arm64/subprojects/slirp/libslirp.0.dylib
+          if-no-files-found: error
+  test-ipa:
+    needs: [ipa, source-core]
+    runs-on: macos-26
+    permissions:
+      actions: read
+      contents: read
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: Eclipse-v*
+          merge-multiple: true
+          path: base
+      - uses: actions/download-artifact@v4
+        with:
+          name: Eclipse-Core
+          path: core
+      - name: Package source core separately
+        run: |
+          set -euo pipefail
+          unzip -q base/Eclipse-*.ipa
+          fw=Payload/Eclipse.app/Frameworks
+          cp core/libxemu-ios-core.dylib "$fw/"
+          cp core/subprojects/slirp/libslirp.0.dylib "$fw/"
+          chmod +x "$fw/"*.dylib
+          install_name_tool -id @rpath/libslirp.0.dylib "$fw/libslirp.0.dylib"
+          old=$(otool -L "$fw/libxemu-ios-core.dylib" | awk '/libslirp/{print $1;exit}')
+          if [ -n "$old" ] && [ "$old" != "@rpath/libslirp.0.dylib" ]; then
+            install_name_tool -change "$old" @rpath/libslirp.0.dylib "$fw/libxemu-ios-core.dylib"
+          fi
+          for lib in "$fw/"*.dylib; do
+            otool -L "$lib" | tail -n +2 | awk '$1 !~ /^(@rpath|@loader_path|@executable_path|\/usr\/lib|\/System\/Library)\// { print; bad=1 } END { exit bad }'
+          done
+          zip -qry Eclipse-SourceCore.ipa Payload
+          unzip -tq Eclipse-SourceCore.ipa
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Eclipse-SourceCore
+          path: Eclipse-SourceCore.ipa

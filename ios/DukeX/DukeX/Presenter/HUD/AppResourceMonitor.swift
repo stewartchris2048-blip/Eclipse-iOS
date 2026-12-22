@@ -23,6 +23,9 @@ final class AppResourceMonitor {
         }
 
         defer {
+            for i in 0..<Int(threadCount) {
+                mach_port_deallocate(task, threadList[i])
+            }
             let size = vm_size_t(Int(threadCount) * MemoryLayout<thread_t>.stride)
             vm_deallocate(task, vm_address_t(UInt(bitPattern: threadList)), size)
         }

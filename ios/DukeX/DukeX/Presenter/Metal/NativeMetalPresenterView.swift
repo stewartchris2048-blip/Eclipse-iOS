@@ -46,8 +46,8 @@ final class NativeMetalPresenterView: UIView {
             NSLayoutConstraint.activate([
                 hud.leadingAnchor.constraint(equalTo: safeAreaLayoutGuide.leadingAnchor, constant: 8),
                 hud.topAnchor.constraint(equalTo: safeAreaLayoutGuide.topAnchor, constant: 6),
-                hud.widthAnchor.constraint(equalToConstant: 168),
-                hud.heightAnchor.constraint(equalToConstant: 38)
+                hud.widthAnchor.constraint(equalToConstant: hud.detailed ? 234 : 168),
+                hud.heightAnchor.constraint(equalToConstant: hud.detailed ? 68 : 38)
             ])
         }
         layer.device = MTLCreateSystemDefaultDevice()
