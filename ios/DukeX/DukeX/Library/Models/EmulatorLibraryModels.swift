@@ -43,7 +43,7 @@ struct LibraryFile: Identifiable, Equatable {
 }
 
 enum GameLaunchLink {
-    static let scheme = "dukex"
+    static let scheme = "eclipse-xbox"
 
     static func url(for game: LibraryFile) -> URL? {
         guard let titleID = normalizedTitleID(game.titleID) else {

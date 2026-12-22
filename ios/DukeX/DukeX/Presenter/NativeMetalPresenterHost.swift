@@ -2935,11 +2935,11 @@ private enum NativeMetalWindowSendEventStage {
 
 final class NativeMetalExternalDisplayViewController: UIViewController {
     private let idleLogoView: UIImageView = {
-        let imageView = UIImageView(image: UIImage(named: "DukeXLogo"))
+        let imageView = UIImageView(image: UIImage(systemName: "moon.fill"))
         imageView.translatesAutoresizingMaskIntoConstraints = false
         imageView.contentMode = .scaleAspectFit
         imageView.alpha = 0.72
-        imageView.accessibilityLabel = "DukeX"
+        imageView.accessibilityLabel = "Eclipse"
         return imageView
     }()
 
@@ -3395,14 +3395,14 @@ enum NativeMetalDiagnostics {
         }
     }
 
-    static func log(_ category: String, _ message: String) {
+    static func log(_ category: String, _ message: @autoclosure () -> String) {
         guard isEnabled else {
             return
         }
 
         let uptime = CACurrentMediaTime()
         let thread = Thread.isMainThread ? "main" : "background"
-        let safeMessage = message
+        let safeMessage = message()
             .replacingOccurrences(of: "\n", with: " ")
             .replacingOccurrences(of: "\r", with: " ")
         let line = String(format: "%.6f [%@] %@ %@\n", uptime, thread, category, safeMessage)

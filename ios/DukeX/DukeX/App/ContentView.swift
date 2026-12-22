@@ -90,7 +90,7 @@ struct ContentView: View {
                         controllerBatteryPercent: controllerBatteryMonitor.batteryPercent,
                         isActiveTab: selectedTab == .games
                     )
-                    .navigationTitle("DukeX")
+                    .navigationTitle("Eclipse")
                     .navigationBarTitleDisplayMode(.inline)
                     .toolbar {
                         appToolbar
@@ -118,7 +118,7 @@ struct ContentView: View {
                         inviteEligibleGames: gameInviteEligibleGames,
                         launchGameFromInvite: launchGame
                     )
-                    .navigationTitle("DukeX")
+                    .navigationTitle("Eclipse")
                     .navigationBarTitleDisplayMode(.inline)
                     .toolbar {
                         appToolbar
@@ -141,7 +141,7 @@ struct ContentView: View {
                         importSystemFiles: { importTarget = .systemFiles },
                         importSkins: { importTarget = .skins }
                     )
-                        .navigationTitle("DukeX")
+                        .navigationTitle("Eclipse")
                         .navigationBarTitleDisplayMode(.inline)
                         .toolbar {
                             appToolbar
@@ -473,11 +473,10 @@ struct ContentView: View {
     @ToolbarContentBuilder
     private var appToolbar: some ToolbarContent {
         ToolbarItem(placement: .principal) {
-            Image("DukeXLogo")
-                .resizable()
-                .scaledToFit()
+            Text("Eclipse")
+                .font(.headline.bold())
                 .frame(width: 118, height: 25)
-                .accessibilityLabel("DukeX")
+                .accessibilityLabel("Eclipse")
         }
     }
 

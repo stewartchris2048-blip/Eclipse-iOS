@@ -1,3 +1,11 @@
+# Eclipse for iOS
+
+An independent fork of [DukeX](https://github.com/MaftyManicEMU/DukeX) by the Manic EMU team, based on [xemu](https://xemu.app) and QEMU. The original project notes follow below. Eclipse releases are unsigned and require your own system files and games.
+
+The Eclipse workflow builds the Swift frontend from source and extracts the unmodified iOS core, Slirp and MoltenVK from the checksum-verified DukeX v1.0.2 IPA. The core source matches that tag. See COPYING, COPYING.LIB, component notices and docs/ios-port/BUILDING.md. No gameplay speedup has been measured yet.
+
+## Upstream DukeX documentation
+
 <div align="center">
   <img src="docs/assets/branding/dukex-logo.png" alt="DukeX" width="360">
   <p>

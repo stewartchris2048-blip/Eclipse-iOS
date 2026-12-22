@@ -1,0 +1,63 @@
+name: Eclipse iOS
+on:
+  push:
+    branches: [master]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  ipa:
+    runs-on: macos-26
+    timeout-minutes: 35
+    permissions:
+      contents: write
+    if: github.ref == 'refs/heads/master'
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Verify upstream runtime
+        run: |
+          set -euo pipefail
+          cd "$RUNNER_TEMP"
+          curl -fsSL --retry 3 https://github.com/MaftyManicEMU/DukeX/releases/download/v1.0.2/DukeX.v1.0.2.ipa -o runtime.zip
+          echo '06565826bc2279e9201d6ffd883c9947e7df97c96a9421f9fba7748e6628d63b  runtime.zip' | shasum -a 256 -c -
+          unzip -q runtime.zip 'Payload/DukeX.app/Frameworks/*'
+          fw="$RUNNER_TEMP/Payload/DukeX.app/Frameworks"
+          mkdir -p "$GITHUB_WORKSPACE/build-ios-arm64/subprojects/slirp"
+          cp "$fw/libxemu-ios-core.dylib" "$GITHUB_WORKSPACE/build-ios-arm64/"
+          cp "$fw/libslirp.0.dylib" "$GITHUB_WORKSPACE/build-ios-arm64/subprojects/slirp/"
+          echo "MOLTENVK_FRAMEWORK=$fw/MoltenVK.framework" >> "$GITHUB_ENV"
+      - name: Compile Eclipse and verify unsigned IPA
+        run: |
+          set -euo pipefail
+          version="0.1.$((GITHUB_RUN_NUMBER - 1))"
+          build="$GITHUB_RUN_NUMBER.$GITHUB_RUN_ATTEMPT"
+          xcodebuild -quiet -project ios/DukeX/DukeX.xcodeproj -scheme DukeX -configuration Release \
+            -destination 'generic/platform=iOS' -derivedDataPath "$RUNNER_TEMP/build" \
+            MOLTENVK_FRAMEWORK="$MOLTENVK_FRAMEWORK" MARKETING_VERSION="$version" CURRENT_PROJECT_VERSION="$build" CODE_SIGNING_ALLOWED=NO build
+          mkdir Payload
+          app=Payload/Eclipse.app
+          cp -R "$RUNNER_TEMP/build/Build/Products/Release-iphoneos/DukeX.app" "$app"
+          test "$(plutil -extract CFBundleDisplayName raw "$app/Info.plist")" = Eclipse
+          test -x "$app/DukeX"
+          for file in libxemu-ios-core.dylib libslirp.0.dylib MoltenVK.framework/MoltenVK; do
+            lipo "$app/Frameworks/$file" -verify_arch arm64
+          done
+          cp COPYING COPYING.LIB "$app/"
+          tag="v$version"
+          if [ "$GITHUB_RUN_ATTEMPT" -gt 1 ]; then tag="$tag-r$GITHUB_RUN_ATTEMPT"; fi
+          zip -qry "Eclipse-$tag.ipa" Payload -x '*/._*' '*/.DS_Store'
+          unzip -tq "Eclipse-$tag.ipa"
+          echo "TAG=$tag" >> "$GITHUB_ENV"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Eclipse-${{ env.TAG }}
+          path: Eclipse-*.ipa
+          if-no-files-found: error
+      - name: Publish unsigned IPA
+        run: |
+          gh release create "$TAG" "Eclipse-$TAG.ipa" --target "$GITHUB_SHA" --title "Eclipse $TAG" \
+            --notes "Unsigned iOS build. Based on DukeX v1.0.2 and xemu. Includes the upstream runtime and an optimized diagnostics path. No Xbox system files or games included. Source at this tag. Untested on device."

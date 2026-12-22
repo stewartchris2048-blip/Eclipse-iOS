@@ -556,7 +556,7 @@ final class EmulatorCoreRuntime: ObservableObject {
     ) -> Int32 {
         MetalDiagnostics.configurePerformanceHUD()
         let bundleIdentifier = Bundle.main.bundleIdentifier?.lowercased() ?? ""
-        let useVulkanSwapchain = bundleIdentifier.hasPrefix("com.mafty.dukex")
+        let useVulkanSwapchain = bundleIdentifier.hasPrefix("org.eclipseios.emulator") || bundleIdentifier.hasPrefix("com.mafty.dukex")
         let presentPacingMode = PresentPacingMode.current
         let forceThirtyFPSLock =
             UserDefaults.standard.object(forKey: EmulatorFileStore.forceThirtyFPSLockEnabledKey) as? Bool ?? false

@@ -20,10 +20,10 @@
 	<array>
 		<dict>
 			<key>CFBundleURLName</key>
-			<string>com.mafty.dukex.launch</string>
+			<string>org.eclipseios.emulator.launch</string>
 			<key>CFBundleURLSchemes</key>
 			<array>
-				<string>dukex</string>
+				<string>eclipse-xbox</string>
 			</array>
 		</dict>
 	</array>
@@ -44,15 +44,15 @@
 	<key>GCSupportsGameMode</key>
 	<true/>
 	<key>NSBluetoothAlwaysUsageDescription</key>
-	<string>DukeX uses Bluetooth to read connected game controller battery information.</string>
+	<string>Eclipse uses Bluetooth to read connected game controller battery information.</string>
 	<key>NSBluetoothPeripheralUsageDescription</key>
-	<string>DukeX uses Bluetooth to read connected game controller battery information.</string>
+	<string>Eclipse uses Bluetooth to read connected game controller battery information.</string>
 	<key>NSCameraUsageDescription</key>
-	<string>DukeX can use the front camera to test Xbox Video Chat camera peripheral emulation.</string>
+	<string>Eclipse can use the front camera to test Xbox Video Chat camera peripheral emulation.</string>
 	<key>NSMicrophoneUsageDescription</key>
-	<string>DukeX can use the microphone to test Xbox Live Communicator support.</string>
+	<string>Eclipse can use the microphone to test Xbox Live Communicator support.</string>
 	<key>NSMotionUsageDescription</key>
-	<string>DukeX can use device tilt to subtly move animated theme backgrounds.</string>
+	<string>Eclipse can use device tilt to subtly move animated theme backgrounds.</string>
 	<key>UIApplicationSceneManifest</key>
 	<dict>
 		<key>UIApplicationSupportsMultipleScenes</key>
