@@ -7,7 +7,7 @@ permissions:
   contents: read
 jobs:
   ipa:
-    runs-on: macos-26
+    runs-on: macos-15
     outputs:
       tag: ${{ steps.package.outputs.tag }}
     timeout-minutes: 45
@@ -15,6 +15,13 @@ jobs:
       contents: write
     if: github.ref == 'refs/heads/master'
     steps:
+      - name: Select Xcode 26.3 on Apple Silicon
+        run: |
+          set -euo pipefail
+          test "$(uname -m)" = arm64
+          sudo xcode-select --switch /Applications/Xcode_26.3.app/Contents/Developer
+          xcodebuild -version
+          xcrun --sdk iphoneos --show-sdk-version
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
@@ -95,12 +102,19 @@ jobs:
 
   source-core:
     if: github.ref == 'refs/heads/master'
-    runs-on: macos-26
+    runs-on: macos-15
     timeout-minutes: 110
     permissions:
       contents: read
       actions: read
     steps:
+      - name: Select Xcode 26.3 on Apple Silicon
+        run: |
+          set -euo pipefail
+          test "$(uname -m)" = arm64
+          sudo xcode-select --switch /Applications/Xcode_26.3.app/Contents/Developer
+          xcodebuild -version
+          xcrun --sdk iphoneos --show-sdk-version
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
@@ -143,11 +157,18 @@ jobs:
           if-no-files-found: error
   test-ipa:
     needs: [ipa, source-core]
-    runs-on: macos-26
+    runs-on: macos-15
     permissions:
       actions: read
       contents: write
     steps:
+      - name: Select Xcode 26.3 on Apple Silicon
+        run: |
+          set -euo pipefail
+          test "$(uname -m)" = arm64
+          sudo xcode-select --switch /Applications/Xcode_26.3.app/Contents/Developer
+          xcodebuild -version
+          xcrun --sdk iphoneos --show-sdk-version
       - uses: actions/download-artifact@v4
         with:
           pattern: Eclipse-v*
