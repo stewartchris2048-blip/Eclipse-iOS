@@ -7,7 +7,7 @@ permissions:
   contents: read
 jobs:
   ipa:
-    runs-on: macos-26-intel
+    runs-on: macos-26
     outputs:
       tag: ${{ steps.package.outputs.tag }}
     timeout-minutes: 45
@@ -42,6 +42,18 @@ jobs:
           cp "$fw/libxemu-ios-core.dylib" "$GITHUB_WORKSPACE/build-ios-arm64/"
           cp "$fw/libslirp.0.dylib" "$GITHUB_WORKSPACE/build-ios-arm64/subprojects/slirp/"
           echo "MOLTENVK_FRAMEWORK=$fw/MoltenVK.framework" >> "$GITHUB_ENV"
+      - id: sdk
+        run: |
+          test "$(uname -m)" = arm64
+          echo "build=$(xcodebuild -version | shasum | cut -d' ' -f1)" >> "$GITHUB_OUTPUT"
+      - uses: actions/cache@v4
+        with:
+          path: |
+            ${{ runner.temp }}/stik-src/idevice
+            ${{ runner.temp }}/stik-src/iokit
+            ${{ runner.temp }}/stik-src/LICENSE
+            ${{ runner.temp }}/stik-build/Build/Products/Release-iphoneos/StikJIT.framework
+          key: eclipse-stik-arm64-${{ steps.sdk.outputs.build }}-${{ hashFiles('ios/EclipseJIT/build.sh') }}
       - name: Compile Eclipse and verify unsigned IPA
         id: package
         run: |
@@ -92,13 +104,28 @@ jobs:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
+      - id: inputs
+        run: |
+          set -eo pipefail
+          test "$(uname -m)" = arm64
+          digest=$({ xcodebuild -version; git ls-files -s -- . ':!ios/DukeX/**' ':!ios/EclipseJIT/**' ':!docs/**'; } | shasum -a 256 | cut -d' ' -f1)
+          echo "digest=$digest" >> "$GITHUB_OUTPUT"
+      - uses: actions/cache@v4
+        id: core
+        with:
+          key: eclipse-core-arm64-${{ steps.inputs.outputs.digest }}
+          path: |
+            build-ios-arm64/libxemu-ios-core.dylib
+            build-ios-arm64/subprojects/slirp/libslirp.0.dylib
       - uses: actions/cache/restore@v4
+        if: steps.core.outputs.cache-hit != 'true'
         id: deps
         with:
           path: ~/.cache/eclipse-vcpkg
           key: eclipse-ios-vcpkg-${{ runner.arch }}-cf-${{ github.run_id }}-${{ github.run_attempt }}
           restore-keys: eclipse-ios-vcpkg-${{ runner.arch }}-cf-
       - name: Compile the experimental iOS renderer
+        if: steps.core.outputs.cache-hit != 'true'
         run: |
           for tool in ninja pkg-config cmake; do command -v "$tool" || brew install "$tool"; done
           bash ios/scripts/build-eclipse-core.sh

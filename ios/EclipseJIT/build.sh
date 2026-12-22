@@ -4,11 +4,13 @@ app="$1"
 src="$RUNNER_TEMP/stik-src"
 out="$RUNNER_TEMP/stik-build"
 revision=a9ccad90c7a8cb547f77ff338890e6633a65ac43
+products="$out/Build/Products/Release-iphoneos"
+if [[ ! -f "$products/StikJIT.framework/StikJIT" || ! -f "$src/LICENSE" ]]; then
 git init -q "$src"
 git -C "$src" fetch -q --depth=1 https://github.com/StikDebug/StikJIT.git "$revision"
 git -C "$src" checkout -q --detach FETCH_HEAD
 test "$(git -C "$src" rev-parse HEAD)" = "$revision"
-command -v xcodegen >/dev/null || HOMEBREW_NO_AUTO_UPDATE=1 brew install xcodegen
+command -v xcodegen >/dev/null || HOMEBREW_NO_AUTO_UPDATE=1 brew install --force-bottle xcodegen
 (
   cd "$src"
   xcodegen generate
@@ -16,7 +18,7 @@ command -v xcodegen >/dev/null || HOMEBREW_NO_AUTO_UPDATE=1 brew install xcodege
     -destination 'generic/platform=iOS' -derivedDataPath "$out" \
     BUILD_LIBRARY_FOR_DISTRIBUTION=NO CODE_SIGNING_ALLOWED=NO build
 )
-products="$out/Build/Products/Release-iphoneos"
+fi
 ext="$app/PlugIns/EclipseJIT.appex"
 mkdir -p "$ext"
 ditto "$products/StikJIT.framework" "$app/Frameworks/StikJIT.framework"
